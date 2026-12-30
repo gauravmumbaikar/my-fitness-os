@@ -478,6 +478,11 @@ export function HabitCalendarView() {
             <div className="flex flex-wrap gap-1.5">
               {habits
                 .filter((h) => filters.includeArchived || getHabitLifecycleStatus(h) !== 'archived')
+                .filter(
+                  (h) =>
+                    filters.categoryId === 'all' ||
+                    (h.categoryId ?? 'cat-general') === filters.categoryId
+                )
                 .map((h) => {
                   const selected = filters.selectedHabitIds.includes(h.id);
                   return (

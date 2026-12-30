@@ -210,9 +210,13 @@ export async function importDatabaseFromJson(
   return { importedRecords };
 }
 
-function escapeCsvCell(value: unknown): string {
-  const str = value === null || value === undefined ? '' : String(value);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+export function escapeCsvCell(value: unknown): string {
+  const isNumber = typeof value === 'number';
+  let str = value === null || value === undefined ? '' : String(value);
+  if (!isNumber && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
