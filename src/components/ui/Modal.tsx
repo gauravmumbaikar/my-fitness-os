@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -35,7 +36,7 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
@@ -43,13 +44,13 @@ export function Modal({
       aria-label={title}
     >
       <div
-        className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
         onClick={onClose}
       />
       <div
         className={cn(
-          'relative w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl',
-          'rounded-t-2xl sm:rounded-2xl max-h-[85dvh] flex flex-col animate-fade-in',
+          'relative z-10 w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl',
+          'rounded-t-2xl sm:rounded-2xl max-h-[85dvh] flex flex-col',
           maxWidthClass
         )}
       >
@@ -66,13 +67,14 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 -mr-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 -mr-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4 pb-safe">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-safe">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

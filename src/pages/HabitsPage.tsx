@@ -595,7 +595,7 @@ export function HabitsPage() {
             </div>
             <button type="button" onClick={openNewHabitModal} className={btnPrimaryClass}>
               <Plus className="w-4 h-4" />
-              New Custom Habit
+              New Habit
             </button>
           </div>
 
@@ -1006,7 +1006,7 @@ export function HabitsPage() {
       <Modal
         open={habitModalOpen}
         onClose={() => setHabitModalOpen(false)}
-        title={editingHabit ? 'Edit Habit' : 'Create Custom Habit'}
+        title={editingHabit ? 'Edit Habit' : 'New Habit'}
         description="Editing a habit or schedule never alters historical completion logs."
         maxWidthClass="max-w-xl"
       >

@@ -48,7 +48,8 @@ test.describe('My Fitness OS E2E Audit', () => {
     await expect(page.getByText('Mindfulness')).toBeVisible();
 
     await page.getByRole('button', { name: /^Habits/ }).click();
-    await page.getByRole('button', { name: 'New Custom Habit' }).click();
+    await page.getByRole('button', { name: 'New Habit' }).click();
+    await expect(page.getByPlaceholder('e.g. 10,000 steps')).toBeInViewport();
     await page.getByPlaceholder('e.g. 10,000 steps').fill('Evening Reading');
     await page.locator('form select').first().selectOption({ label: 'Mindfulness' });
     await page.getByPlaceholder('e.g. 30 min, 3 L, 20 pages').fill('20 pages');
