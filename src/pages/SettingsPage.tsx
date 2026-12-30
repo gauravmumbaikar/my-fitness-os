@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Save, ShieldAlert, Trash2, Upload } from 'lucide-react';
+import { Download, RefreshCw, Save, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import { useAppSettings } from '../hooks/useAppSettings';
+import { usePwaUpdate } from '../hooks/usePwaUpdate';
 import {
   DAY_LABELS,
   type DayOfWeek,
@@ -29,6 +30,7 @@ import { ManageAppDataSection } from '../components/settings/ManageAppDataSectio
 
 export function SettingsPage() {
   const { settings, updateSettings } = useAppSettings();
+  const { updateAvailable, isChecking, checkForUpdates, applyUpdate } = usePwaUpdate();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [settingsTab, setSettingsTab] = useState<'general' | 'data'>('general');
@@ -530,6 +532,48 @@ export function SettingsPage() {
             <Trash2 className="w-3.5 h-3.5" />
             Clear All Data
           </button>
+        </div>
+      </section>
+
+      {/* App Updates */}
+      <section className="card-surface p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            App Updates
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Updates download automatically when online without affecting your saved data.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {updateAvailable ? (
+            <button type="button" onClick={applyUpdate} className={btnPrimaryClass}>
+              <RefreshCw className="w-4 h-4" />
+              Reload to Update
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isChecking}
+              onClick={() => {
+                void checkForUpdates().then((result) => {
+                  if (result === 'update_found') {
+                    showToast('Update found! Tap "Reload to Update" to apply.', 'info');
+                  } else if (result === 'up_to_date') {
+                    showToast('You are on the latest version.');
+                  } else if (result === 'unsupported') {
+                    showToast('Offline updates are active in the installed production app.', 'info');
+                  } else {
+                    showToast('Could not check for updates while offline.', 'error');
+                  }
+                });
+              }}
+              className={btnSecondaryClass}
+            >
+              <RefreshCw className={cn('w-4 h-4', isChecking && 'animate-spin')} />
+              {isChecking ? 'Checking...' : 'Check for updates'}
+            </button>
+          )}
         </div>
       </section>
 

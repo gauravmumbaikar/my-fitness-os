@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { initializeDatabase } from './database/db';
 import { ToastProvider } from './components/ui/ToastProvider';
+import { UpdateBanner } from './components/ui/UpdateBanner';
 import { AppLayout } from './components/layout/AppLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { NutritionPage } from './pages/NutritionPage';
@@ -67,6 +68,7 @@ export function App() {
           </Routes>
         </AppLayout>
       </BrowserRouter>
+      <UpdateBanner />
     </ToastProvider>
   );
 }
