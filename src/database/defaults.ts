@@ -1,4 +1,14 @@
-import type { Exercise, Habit, UserSettings } from '../types';
+import type { CalendarPreferences, Exercise, Habit, HabitCategory, UserSettings } from '../types';
+
+export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
+  completedColor: '#10b981',
+  partialColor: '#f59e0b',
+  missedColor: '#ef4444',
+  skippedColor: '#64748b',
+  restColor: '#94a3b8',
+  indicatorStyle: 'dot',
+  showPercentage: true,
+};
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   id: 'default',
@@ -21,8 +31,84 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   weightUnit: 'kg',
   distanceUnit: 'km',
   defaultDashboardMode: 'today',
+  calendarPrefs: DEFAULT_CALENDAR_PREFS,
   updatedAt: new Date().toISOString(),
 };
+
+export function createDefaultHabitCategories(): HabitCategory[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'cat-fitness',
+      name: 'Fitness',
+      color: '#2563eb',
+      description: 'Strength training, cardio, and mobility habits',
+      isDefault: true,
+      archived: false,
+      sortOrder: 1,
+      createdAt: now,
+    },
+    {
+      id: 'cat-nutrition',
+      name: 'Nutrition',
+      color: '#10b981',
+      description: 'Calorie, macro, and meal quality targets',
+      isDefault: true,
+      archived: false,
+      sortOrder: 2,
+      createdAt: now,
+    },
+    {
+      id: 'cat-hydration',
+      name: 'Hydration',
+      color: '#0ea5e9',
+      description: 'Daily water and electrolyte intake',
+      isDefault: true,
+      archived: false,
+      sortOrder: 3,
+      createdAt: now,
+    },
+    {
+      id: 'cat-recovery',
+      name: 'Sleep & Recovery',
+      color: '#6366f1',
+      description: 'Sleep schedule, stretching, and recovery routines',
+      isDefault: true,
+      archived: false,
+      sortOrder: 4,
+      createdAt: now,
+    },
+    {
+      id: 'cat-supplements',
+      name: 'Supplements',
+      color: '#f59e0b',
+      description: 'Vitamins, creatine, protein, and scheduled supplements',
+      isDefault: true,
+      archived: false,
+      sortOrder: 5,
+      createdAt: now,
+    },
+    {
+      id: 'cat-general',
+      name: 'General',
+      color: '#64748b',
+      description: 'Daily routines and personal wellness habits',
+      isDefault: true,
+      archived: false,
+      sortOrder: 6,
+      createdAt: now,
+    },
+  ];
+}
+
+export function inferDefaultCategoryForHabit(habit: Pick<Habit, 'linkedType' | 'id' | 'name'>): string {
+  if (habit.linkedType === 'morning_exercise' || habit.linkedType === 'gym_workout') return 'cat-fitness';
+  if (habit.linkedType === 'calories' || habit.linkedType === 'protein') return 'cat-nutrition';
+  if (habit.linkedType === 'water') return 'cat-hydration';
+  if (habit.linkedType === 'sleep') return 'cat-recovery';
+  if (habit.id.includes('supplement') || habit.name.toLowerCase().includes('supplement')) return 'cat-supplements';
+  return 'cat-general';
+}
 
 export function createDefaultHabits(): Habit[] {
   const now = new Date().toISOString();
@@ -31,8 +117,13 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-morning-exercise',
       name: 'Morning running or abs workout',
       description: '30-minute morning routine (alternating running & abs)',
+      categoryId: 'cat-fitness',
+      icon: 'activity',
+      color: '#2563eb',
       frequency: 'specific_days',
       specificDays: [1, 2, 3, 4, 5, 6],
+      dailyTargetLabel: '30 min',
+      status: 'active',
       linkedType: 'morning_exercise',
       active: true,
       isDefault: true,
@@ -43,8 +134,13 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-gym-workout',
       name: 'Gym workout',
       description: 'Strength training session (5 days/week target)',
+      categoryId: 'cat-fitness',
+      icon: 'dumbbell',
+      color: '#2563eb',
       frequency: 'weekly',
       weeklyTarget: 5,
+      dailyTargetLabel: '5×/week',
+      status: 'active',
       linkedType: 'gym_workout',
       active: true,
       isDefault: true,
@@ -55,7 +151,11 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-calorie-target',
       name: 'Calorie target achieved',
       description: 'Stay within your daily calorie target',
+      categoryId: 'cat-nutrition',
+      icon: 'flame',
+      color: '#10b981',
       frequency: 'daily',
+      status: 'active',
       linkedType: 'calories',
       active: true,
       isDefault: true,
@@ -66,7 +166,11 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-protein-target',
       name: 'Protein target achieved',
       description: 'Reach your daily protein target',
+      categoryId: 'cat-nutrition',
+      icon: 'utensils',
+      color: '#10b981',
       frequency: 'daily',
+      status: 'active',
       linkedType: 'protein',
       active: true,
       isDefault: true,
@@ -77,7 +181,11 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-water-target',
       name: 'Water target achieved',
       description: 'Hit your daily hydration target',
+      categoryId: 'cat-hydration',
+      icon: 'droplets',
+      color: '#0ea5e9',
       frequency: 'daily',
+      status: 'active',
       linkedType: 'water',
       active: true,
       isDefault: true,
@@ -88,7 +196,11 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-supplements',
       name: 'Supplement intake',
       description: 'Take your scheduled daily supplements',
+      categoryId: 'cat-supplements',
+      icon: 'pill',
+      color: '#f59e0b',
       frequency: 'daily',
+      status: 'active',
       active: true,
       isDefault: true,
       sortOrder: 6,
@@ -98,7 +210,11 @@ export function createDefaultHabits(): Habit[] {
       id: 'habit-sleep-target',
       name: 'Sleep target achieved',
       description: 'Meet your configured sleep duration target',
+      categoryId: 'cat-recovery',
+      icon: 'moon',
+      color: '#6366f1',
       frequency: 'daily',
+      status: 'active',
       linkedType: 'sleep',
       active: true,
       isDefault: true,
@@ -148,6 +264,7 @@ export function createStarterExercises(): Exercise[] {
     name: item.name,
     muscleGroup: item.muscleGroup,
     isCustom: false,
+    archived: false,
     createdAt: now,
   }));
 }

@@ -75,10 +75,34 @@ export const MUSCLE_GROUPS: MuscleGroup[] = [
 ];
 
 export type HabitStatus = 'completed' | 'partial' | 'missed' | 'skipped';
-export type HabitFrequency = 'daily' | 'weekly' | 'specific_days';
+export type HabitFrequency = 'daily' | 'weekly' | 'specific_days' | 'custom_interval';
+export type HabitLifecycleStatus = 'active' | 'paused' | 'archived';
 export type PhotoCategory = 'front' | 'side' | 'back';
 export type MorningActivityType = 'running' | 'abs';
 export type ActivityCompletionStatus = 'completed' | 'skipped';
+
+export type CalendarIndicatorStyle = 'dot' | 'bar' | 'ring' | 'badge';
+
+export interface CalendarPreferences {
+  completedColor: string;
+  partialColor: string;
+  missedColor: string;
+  skippedColor: string;
+  restColor: string;
+  indicatorStyle: CalendarIndicatorStyle;
+  showPercentage: boolean;
+}
+
+export interface HabitCategory {
+  id: string;
+  name: string;
+  color: string;
+  description?: string;
+  isDefault: boolean;
+  archived?: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
 
 // 0 = Sunday, 1 = Monday, ... 6 = Saturday
 export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -123,6 +147,7 @@ export interface UserSettings {
   weightUnit: WeightUnit;
   distanceUnit: DistanceUnit;
   defaultDashboardMode: 'today' | 'last_visited';
+  calendarPrefs?: CalendarPreferences;
   updatedAt: string;
 }
 
@@ -138,6 +163,7 @@ export interface FoodItem {
   fat: number;
   fibre?: number;
   isCustom: boolean;
+  archived?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -183,6 +209,7 @@ export interface SavedMeal {
   totalCarbs: number;
   totalFat: number;
   totalFibre: number;
+  archived?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -200,6 +227,7 @@ export interface Exercise {
   muscleGroup: MuscleGroup;
   notes?: string;
   isCustom: boolean;
+  archived?: boolean;
   createdAt: string;
 }
 
@@ -219,6 +247,7 @@ export interface WorkoutPlan {
   description?: string;
   isTemplate: boolean;
   exercises: WorkoutPlanExercise[];
+  archived?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -309,14 +338,24 @@ export interface Habit {
   id: string;
   name: string;
   description?: string;
+  categoryId?: string;
+  icon?: string;
+  color?: string;
   frequency: HabitFrequency;
   specificDays?: DayOfWeek[]; // Used when frequency === 'specific_days'
   weeklyTarget?: number; // Used when frequency === 'weekly'
+  intervalDays?: number; // Used when frequency === 'custom_interval'
+  dailyTargetLabel?: string; // Optional daily or weekly target label e.g. "30 min", "3 L"
+  startDate?: string; // YYYY-MM-DD inclusive
+  endDate?: string; // YYYY-MM-DD optional inclusive
+  status?: HabitLifecycleStatus; // 'active' | 'paused' | 'archived'
   linkedType?: 'morning_exercise' | 'gym_workout' | 'calories' | 'protein' | 'water' | 'sleep';
-  active: boolean;
+  active: boolean; // Kept in sync with status === 'active'
   isDefault: boolean;
   sortOrder: number;
   createdAt: string;
+  updatedAt?: string;
+  scheduleUpdatedAt?: string;
 }
 
 export interface HabitLog {

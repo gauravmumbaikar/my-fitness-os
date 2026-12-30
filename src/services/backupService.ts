@@ -21,6 +21,7 @@ export interface BackupPayload {
     bodyMeasurements: unknown[];
     sleepLogs: unknown[];
     habits: unknown[];
+    habitCategories: unknown[];
     habitLogs: unknown[];
     dailyNotes: unknown[];
   };
@@ -41,6 +42,7 @@ export async function exportDatabaseToJson(): Promise<BackupPayload> {
     bodyMeasurements,
     sleepLogs,
     habits,
+    habitCategories,
     habitLogs,
     dailyNotes,
   ] = await Promise.all([
@@ -57,12 +59,13 @@ export async function exportDatabaseToJson(): Promise<BackupPayload> {
     db.bodyMeasurements.toArray(),
     db.sleepLogs.toArray(),
     db.habits.toArray(),
+    db.habitCategories.toArray(),
     db.habitLogs.toArray(),
     db.dailyNotes.toArray(),
   ]);
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     app: 'PersonalFitnessOS',
     includesPhotos: false,
@@ -80,6 +83,7 @@ export async function exportDatabaseToJson(): Promise<BackupPayload> {
       bodyMeasurements,
       sleepLogs,
       habits,
+      habitCategories,
       habitLogs,
       dailyNotes,
     },
@@ -146,6 +150,7 @@ export async function importDatabaseFromJson(
       db.bodyMeasurements,
       db.sleepLogs,
       db.habits,
+      db.habitCategories,
       db.habitLogs,
       db.dailyNotes,
     ],
@@ -165,12 +170,16 @@ export async function importDatabaseFromJson(
           db.bodyMeasurements.clear(),
           db.sleepLogs.clear(),
           db.habits.clear(),
+          db.habitCategories.clear(),
           db.habitLogs.clear(),
           db.dailyNotes.clear(),
         ]);
       }
 
-      const safeBulkPut = async (table: { bulkPut: (items: any[]) => Promise<any> }, items?: unknown[]) => {
+      const safeBulkPut = async (
+        table: { bulkPut: (items: any[]) => Promise<any> },
+        items?: unknown[]
+      ) => {
         if (!items || items.length === 0) return;
         await table.bulkPut(items as any[]);
         importedRecords += items.length;
@@ -188,6 +197,7 @@ export async function importDatabaseFromJson(
       await safeBulkPut(db.cardioLogs, d.cardioLogs);
       await safeBulkPut(db.bodyMeasurements, d.bodyMeasurements);
       await safeBulkPut(db.sleepLogs, d.sleepLogs);
+      await safeBulkPut(db.habitCategories, d.habitCategories);
       await safeBulkPut(db.habits, d.habits);
       await safeBulkPut(db.habitLogs, d.habitLogs);
       await safeBulkPut(db.dailyNotes, d.dailyNotes);

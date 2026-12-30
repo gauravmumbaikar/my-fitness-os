@@ -78,6 +78,7 @@ export const backupFileSchema = z.object({
     bodyMeasurements: z.array(z.any()).optional(),
     sleepLogs: z.array(z.any()).optional(),
     habits: z.array(z.any()).optional(),
+    habitCategories: z.array(z.any()).optional(),
     habitLogs: z.array(z.any()).optional(),
     dailyNotes: z.array(z.any()).optional(),
   }),

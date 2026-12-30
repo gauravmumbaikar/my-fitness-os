@@ -1,17 +1,57 @@
-import type { Habit, HabitLog, HabitStatus, UserSettings } from '../types';
-import { getDayOfWeek, getTodayKey, isFutureDateKey, shiftDateKey } from '../utils/date';
+import { differenceInCalendarDays } from 'date-fns';
+import type {
+  Habit,
+  HabitLifecycleStatus,
+  HabitLog,
+  HabitStatus,
+  UserSettings,
+} from '../types';
+import {
+  getDayOfWeek,
+  getTodayKey,
+  isFutureDateKey,
+  parseDateKey,
+  shiftDateKey,
+  toLocalDateKey,
+} from '../utils/date';
 import { round } from '../utils/cn';
+
+export function getHabitLifecycleStatus(habit: Habit): HabitLifecycleStatus {
+  if (habit.status) return habit.status;
+  return habit.active ? 'active' : 'paused';
+}
+
+export function isHabitActive(habit: Habit): boolean {
+  return getHabitLifecycleStatus(habit) === 'active';
+}
 
 /**
  * Determines whether a habit is scheduled on a given date key.
- * Rest days are excluded for workout-linked habits.
+ * Respects:
+ * - active / paused / archived status
+ * - startDate and optional endDate (inclusive)
+ * - rest days for workout-linked habits
+ * - daily, specific_days, weekly, and custom_interval (every N days)
  */
 export function isHabitScheduledOnDate(
   habit: Habit,
   dateKey: string,
-  settings: UserSettings
+  settings: UserSettings,
+  options?: { includeInactiveForHistory?: boolean }
 ): boolean {
-  if (!habit.active) return false;
+  const lifecycle = getHabitLifecycleStatus(habit);
+  if (lifecycle !== 'active' && !options?.includeInactiveForHistory) {
+    return false;
+  }
+
+  // Respect start & end date bounds
+  if (habit.startDate && dateKey < habit.startDate) {
+    return false;
+  }
+  if (habit.endDate && dateKey > habit.endDate) {
+    return false;
+  }
+
   const dow = getDayOfWeek(dateKey);
   const isRestDay = settings.restDays.includes(dow);
 
@@ -24,6 +64,14 @@ export function isHabitScheduledOnDate(
 
   if (habit.frequency === 'specific_days') {
     return Boolean(habit.specificDays && habit.specificDays.includes(dow));
+  }
+
+  if (habit.frequency === 'custom_interval') {
+    const interval = Math.max(1, habit.intervalDays ?? 1);
+    const anchorKey = habit.startDate || toLocalDateKey(new Date(habit.createdAt));
+    const diff = differenceInCalendarDays(parseDateKey(dateKey), parseDateKey(anchorKey));
+    if (diff < 0) return false;
+    return diff % interval === 0;
   }
 
   // Daily and weekly habits can be logged any non-excluded day
@@ -42,10 +90,11 @@ export interface HabitStreakResult {
 
 /**
  * Computes current and longest streak strictly respecting:
- * - habit's actual schedule
+ * - habit's actual schedule (including startDate, endDate, custom_interval)
  * - rest days (do not break streaks or count as missed)
  * - future dates (never counted as missed)
  * - skipped status (treated separately from missed; does not count as missed)
+ * - scheduleUpdatedAt (schedule changes do not retroactively fabricate missed days)
  */
 export function calculateHabitStats(
   habit: Habit,
@@ -70,12 +119,14 @@ export function calculateHabitStats(
 
   for (const dateKey of keys) {
     if (isFutureDateKey(dateKey)) continue;
-    if (!isHabitScheduledOnDate(habit, dateKey, settings)) continue;
     const status = logMap.get(dateKey);
-    if (status === 'completed') completedCount += 1;
-    else if (status === 'partial') partialCount += 1;
-    else if (status === 'missed') missedCount += 1;
-    else if (status === 'skipped') skippedCount += 1;
+    // Always preserve recorded history even if schedule later changed
+    if (status !== undefined) {
+      if (status === 'completed') completedCount += 1;
+      else if (status === 'partial') partialCount += 1;
+      else if (status === 'missed') missedCount += 1;
+      else if (status === 'skipped') skippedCount += 1;
+    }
   }
 
   const denominator = completedCount + partialCount + missedCount;
@@ -88,27 +139,33 @@ export function calculateHabitStats(
   const maxLookback = 365;
   let steps = 0;
 
-  // If today is scheduled and not logged yet, start streak check from yesterday
   if (!logMap.has(today)) {
     cursor = shiftDateKey(today, -1);
   }
 
   while (steps < maxLookback) {
     steps += 1;
+    if (habit.startDate && cursor < habit.startDate) break;
+    const recorded = logMap.get(cursor);
+    if (recorded === 'completed') {
+      currentStreak += 1;
+      cursor = shiftDateKey(cursor, -1);
+      continue;
+    }
+    if (recorded === 'skipped') {
+      // Skipped is separate from missed — does not break streak nor increment it
+      cursor = shiftDateKey(cursor, -1);
+      continue;
+    }
     if (!isHabitScheduledOnDate(habit, cursor, settings)) {
       cursor = shiftDateKey(cursor, -1);
       continue;
     }
-    const status = logMap.get(cursor);
-    if (status === 'completed') {
-      currentStreak += 1;
-      cursor = shiftDateKey(cursor, -1);
-    } else if (status === 'skipped') {
-      // Skipped is separate from missed — does not break streak nor increment it
-      cursor = shiftDateKey(cursor, -1);
-    } else {
+    // If schedule changed after cursor and there is no log, stop without fabricating misses
+    if (habit.scheduleUpdatedAt && cursor < habit.scheduleUpdatedAt && recorded === undefined) {
       break;
     }
+    break;
   }
 
   // Longest streak across all recorded dates
@@ -123,18 +180,19 @@ export function calculateHabitStats(
     let guard = 0;
     while (iter <= today && guard < 1825) {
       guard += 1;
-      if (!isHabitScheduledOnDate(habit, iter, settings)) {
-        iter = shiftDateKey(iter, 1);
-        continue;
-      }
       const status = logMap.get(iter);
       if (status === 'completed') {
         running += 1;
         if (running > longestStreak) longestStreak = running;
       } else if (status === 'skipped') {
         // Keep running streak intact
-      } else if (status === 'missed' || status === 'partial' || status === undefined) {
-        // Only break if a logged day existed between recorded range; reset on missed/partial/gap
+      } else if (status === 'missed' || status === 'partial') {
+        running = 0;
+      } else if (!isHabitScheduledOnDate(habit, iter, settings, { includeInactiveForHistory: true })) {
+        // Unscheduled / rest day does not break streak
+      } else if (habit.scheduleUpdatedAt && iter < habit.scheduleUpdatedAt) {
+        // Historical day prior to schedule change with no log does not retroactively break streak
+      } else {
         running = 0;
       }
       iter = shiftDateKey(iter, 1);
@@ -169,7 +227,7 @@ export function computeDailyHabitSummary(
   settings: UserSettings
 ): DailyHabitSummary {
   const activeScheduled = habits.filter(
-    (h) => h.active && isHabitScheduledOnDate(h, dateKey, settings)
+    (h) => isHabitActive(h) && isHabitScheduledOnDate(h, dateKey, settings)
   );
   const logByHabit = new Map<string, HabitStatus>();
   for (const l of habitLogs) {
@@ -203,4 +261,127 @@ export function computeDailyHabitSummary(
     remaining,
     completionPercent,
   };
+}
+
+export type HabitCalendarDayState =
+  | 'completed'
+  | 'partial'
+  | 'missed'
+  | 'skipped'
+  | 'rest'
+  | 'untracked'
+  | 'future';
+
+export interface FilteredHabitCalendarDay {
+  date: string;
+  state: HabitCalendarDayState;
+  isRestDay: boolean;
+  isFuture: boolean;
+  scheduledCount: number;
+  loggedCount: number;
+  completed: number;
+  partial: number;
+  missed: number;
+  skipped: number;
+  completionPercent: number;
+  items: Array<{
+    habit: Habit;
+    status?: HabitStatus;
+    scheduled: boolean;
+  }>;
+}
+
+/**
+ * Computes day cell state for the Customisable Habit Calendar given filtered habits.
+ * Never marks future dates or unscheduled/rest days as missed.
+ */
+export function computeFilteredHabitCalendarDay(
+  dateKey: string,
+  filteredHabits: Habit[],
+  habitLogs: HabitLog[],
+  settings: UserSettings,
+  statusFilter: HabitStatus | 'all' = 'all'
+): FilteredHabitCalendarDay {
+  const isFuture = isFutureDateKey(dateKey);
+  const isRestDay = settings.restDays.includes(getDayOfWeek(dateKey));
+
+  const logByHabit = new Map<string, HabitStatus>();
+  for (const l of habitLogs) {
+    if (l.date === dateKey) logByHabit.set(l.habitId, l.status);
+  }
+
+  const items: FilteredHabitCalendarDay['items'] = [];
+  for (const habit of filteredHabits) {
+    const status = logByHabit.get(habit.id);
+    const scheduled = isHabitScheduledOnDate(habit, dateKey, settings, {
+      includeInactiveForHistory: status !== undefined,
+    });
+    // Include if scheduled OR has a historical log on this date
+    if (!scheduled && status === undefined) continue;
+    if (statusFilter !== 'all' && status !== statusFilter) continue;
+    items.push({ habit, status, scheduled });
+  }
+
+  let completed = 0;
+  let partial = 0;
+  let missed = 0;
+  let skipped = 0;
+  let scheduledCount = 0;
+
+  for (const item of items) {
+    if (item.scheduled) scheduledCount += 1;
+    if (item.status === 'completed') completed += 1;
+    else if (item.status === 'partial') partial += 1;
+    else if (item.status === 'missed') missed += 1;
+    else if (item.status === 'skipped') skipped += 1;
+  }
+
+  const loggedCount = completed + partial + missed + skipped;
+  const denom = Math.max(0, Math.max(scheduledCount, loggedCount) - skipped);
+  const completionPercent =
+    denom > 0 && loggedCount > 0 ? round(((completed + partial * 0.5) / denom) * 100, 0) : 0;
+
+  let state: HabitCalendarDayState;
+  if (isFuture) {
+    state = 'future';
+  } else if (loggedCount === 0) {
+    state = isRestDay ? 'rest' : 'untracked';
+  } else if (completed > 0 && missed === 0 && partial === 0 && completed >= Math.max(1, scheduledCount - skipped)) {
+    state = 'completed';
+  } else if (skipped === loggedCount) {
+    state = 'skipped';
+  } else if (missed > 0 && completed === 0 && partial === 0) {
+    state = 'missed';
+  } else if (completed > 0 || partial > 0) {
+    state = 'partial';
+  } else {
+    state = 'missed';
+  }
+
+  return {
+    date: dateKey,
+    state,
+    isRestDay,
+    isFuture,
+    scheduledCount,
+    loggedCount,
+    completed,
+    partial,
+    missed,
+    skipped,
+    completionPercent,
+    items,
+  };
+}
+
+export function formatHabitFrequencyLabel(habit: Habit): string {
+  if (habit.frequency === 'daily') return 'Daily';
+  if (habit.frequency === 'weekly') return `${habit.weeklyTarget ?? 1}× / week`;
+  if (habit.frequency === 'custom_interval') {
+    const n = Math.max(1, habit.intervalDays ?? 1);
+    return n === 1 ? 'Daily' : `Every ${n} days`;
+  }
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const days = (habit.specificDays ?? []).sort().map((d) => names[d]);
+  return days.length ? days.join(', ') : 'Selected weekdays';
 }
